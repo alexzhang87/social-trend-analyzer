@@ -7,6 +7,10 @@ from .social_media_service import SocialMediaService
 from ..core.config import settings
 from ..utils.logger import logger
 
+class TwitterServiceDiscontinued(Exception):
+    """TwitterAPI.io 已永久停服。"""
+
+
 class WorkingSocialMediaService(SocialMediaService):
     """
     可工作的社交媒体服务
@@ -64,6 +68,13 @@ class WorkingSocialMediaService(SocialMediaService):
             logger.error(f"执行 cmd curl 时发生错误: {e}")
             return {}
 
+    def _search_twitter_users(self, query: str) -> Dict[str, Any]:
+        url = f"{self.twitter_base_url}/twitter/user/search?query={query}"
+        data = self._execute_powershell_curl(url)
+        if isinstance(data, dict) and data.get("code") == "service_discontinued":
+            raise TwitterServiceDiscontinued("TwitterAPI.io 已永久停服")
+        return data
+
     async def get_twitter_posts(self, query: str, limit: int = 100) -> List[Dict[Any, Any]]:
         """
         获取 Twitter 帖子
@@ -76,8 +87,7 @@ class WorkingSocialMediaService(SocialMediaService):
         
         try:
             # 1. 搜索相关用户
-            url = f"{self.twitter_base_url}/twitter/user/search?query={query}"
-            data = await loop.run_in_executor(None, self._execute_powershell_curl, url)
+            data = await loop.run_in_executor(None, self._search_twitter_users, query)
             
             if not data or 'users' not in data or not data['users']:
                 logger.warning(f"未找到与 '{query}' 相关的用户")
@@ -134,6 +144,8 @@ class WorkingSocialMediaService(SocialMediaService):
             logger.info(f"✅ 成功生成 {len(posts)} 条 Twitter 内容")
             return posts[:limit]
             
+        except TwitterServiceDiscontinued:
+            raise
         except Exception as e:
             logger.error(f"获取 Twitter 帖子时发生错误: {e}")
             return []
@@ -190,8 +202,7 @@ class WorkingSocialMediaService(SocialMediaService):
         logger.info("测试 WorkingSocialMediaService 连接...")
         
         try:
-            url = f"{self.twitter_base_url}/twitter/user/search?query=test"
-            data = self._execute_powershell_curl(url)
+            data = self._search_twitter_users("test")
             
             if data and isinstance(data, dict):
                 logger.info("✅ 连接测试成功")

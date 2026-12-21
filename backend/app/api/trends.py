@@ -3,7 +3,10 @@ from fastapi.concurrency import run_in_threadpool
 from typing import List, Dict, Any
 from ..core.config import settings
 from ..utils.logger import logger
-from ..services.working_social_media_service import WorkingSocialMediaService
+from ..services.working_social_media_service import (
+    TwitterServiceDiscontinued,
+    WorkingSocialMediaService,
+)
 from ..services.llm_service import get_llm_provider
 from ..data.models.database import RawPost
 
@@ -70,6 +73,9 @@ async def get_trends(query: str = Query(..., min_length=1, max_length=50)):
         # 4. API希望返回一个列表，所以我们将单个分析结果包装在列表中
         return [analysis_result]
         
+    except TwitterServiceDiscontinued as exc:
+        # 不将模拟的 Reddit 数据单独提交给模型生成趋势分析。
+        raise HTTPException(status_code=424, detail=str(exc)) from exc
     except Exception as e:
         logger.error(f"处理趋势分析请求时发生严重错误: {e}", exc_info=True)
         raise HTTPException(status_code=500, detail=f"处理请求时发生内部错误: {str(e)}")
